@@ -11,7 +11,15 @@ export const WATCH_MISSING = 'n/a（缺檔）'
 const MAX_NAMES = 8
 const NAME_MAX_CP = 160
 const HOSTS_MAX = 8
-const STOP_VALUES = ['review-hold', 'unresolved-hold', 'backup-failed', 'secret-blocked', 'shared-sync-failed']
+/** Each stop the contract names, and the words the card shows for it. */
+const STOP_TEXT: Record<string, string> = {
+  'review-hold': '有檔案待審',
+  'unresolved-hold': '待審檔還沒處理完',
+  'backup-failed': '上次備份失敗',
+  'secret-blocked': '祕密檢查擋住備份',
+  'shared-sync-failed': '共用同步失敗',
+}
+const STOP_VALUES = Object.keys(STOP_TEXT)
 const REMOTE_RE = /^[0-9a-f]{9}$/
 const LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 // Cc plus U+2028 and U+2029: the characters SCHEMA.md section 2 rule 5 keeps out of a name
@@ -163,7 +171,7 @@ export const watchLines = (v: WatchData, nowSec: number): WatchLine[] => {
   if (c > 0) lines.push({ text: `衝突 ${c}${nameSuffix(v.both.names.slice(0, c))}`, tone: 'red' })
   if (v.both.mergeable > 0) lines.push({ text: `可合併 ${v.both.mergeable}${nameSuffix(v.both.names.slice(c))}`, tone: 'plain' })
   if (notBacked > 0) lines.push({ text: `不會備份 ${notBacked}${nameSuffix(v.unsynced.names)}`, tone: 'yellow' })
-  if (v.stops.length > 0) lines.push({ text: `已停：${v.stops.join(', ')}`, tone: 'red' })
+  if (v.stops.length > 0) lines.push({ text: `已停：${v.stops.map(s => STOP_TEXT[s] ?? s).join('、')}`, tone: 'red' })
   return lines.length > 0 ? lines : [{ text: '檔案都一致', tone: 'plain' }]
 }
 

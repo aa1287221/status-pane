@@ -178,7 +178,7 @@ describe('sync-watch: card lines', () => {
       '衝突 1  global/settings.json',
       '可合併 1  memory/a.md',
       '不會備份 1  memory/z.md',
-      '已停：review-hold',
+      '已停：有檔案待審',
     ])
     const tone = (prefix: string) => lines.find(l => l.text.startsWith(prefix))!.tone
     expect(tone('衝突')).toBe('red')
@@ -189,7 +189,8 @@ describe('sync-watch: card lines', () => {
 
   test('zero everywhere is one line, 檔案都一致; a stop alone is still drawn', () => {
     expect(texts(watchLines(watchValue(), NOW_SEC))).toEqual(['檔案都一致'])
-    expect(texts(watchLines(watchValue({ stops: ['backup-failed'] }), NOW_SEC))).toEqual(['已停：backup-failed'])
+    expect(texts(watchLines(watchValue({ stops: ['backup-failed'] }), NOW_SEC))).toEqual(['已停：上次備份失敗'])
+    expect(texts(watchLines(watchValue({ stops: ['secret-blocked', 'shared-sync-failed', 'unresolved-hold'] }), NOW_SEC))).toEqual(['已停：祕密檢查擋住備份、共用同步失敗、待審檔還沒處理完'])
   })
 
   test('an outgoing age under a day reads 不到 1 天, and no oldest_at means no age', () => {
@@ -287,7 +288,7 @@ describe('sync-watch: the card', () => {
     const body = cardText(withWatch({ ok: true, v: MIXED }), 89)
     expect(body).toContain('收 3 檔（HOST-A）')
     expect(body).toContain('衝突 1')
-    expect(body).toContain('已停：review-hold')
+    expect(body).toContain('已停：有檔案待審')
   })
 
   test('a row of the card is one that fits the card at every width', () => {
