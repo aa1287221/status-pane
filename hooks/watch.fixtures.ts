@@ -1,9 +1,9 @@
 // Test-only: copies of the hub's sync-watch fixtures (SCHEMA.md section 9 and 10, ticket #303), one string per line,
-// so every byte is visible. Source: the hub commit f212b89. The hub files are
+// so every byte is visible. Source: the hub commit 637fce2. The hub files are
 // canonical; watch.test.ts compares every copy with the sha256 in EXPECTED_TEXT and reads each through the real reader.
 // Never regenerate them with a writer. Hosts and paths are invented (HOST-A..HOST-I, -project-demo).
 
-export const HUB_COMMIT = 'f212b89'
+export const HUB_COMMIT = '637fce2'
 
 const text = (lines: string[]): string => lines.join('\n') + '\n'
 
@@ -156,7 +156,7 @@ export const EXPECTED_TEXT = text([
   '      "file": "sync-watch.stale-hour.json",',
   '      "verdict": "stale",',
   '      "why": "合法但 2 小時前的檔案，過期；incoming.files 99 不得顯示",',
-  '      "sha256": "72324ef2ec7cee218ff56ae72d02ebc0d2c6c7513905f54c05c260f9399fa2ec"',
+  '      "sha256": "16ff7dfaaf8578bbcac597abbfabb4fb480f8bb5f17f2029cee29c17a8206e77"',
   '    },',
   '    {',
   '      "case": "failed",',
@@ -968,7 +968,7 @@ export const FILES: Record<string, string> = {
   '    "both": {"mergeable": 1, "conflicts": 1, "names": ["global/settings.json", "projects/-project-demo/memory/a.md"]},',
   '    "unsynced": {"foreign": 1, "deleted": 0, "names": ["projects/-project-demo/memory/z.md"]},',
   '    "stops": ["review-hold"],',
-  '    "checked_at": "2026-10-10T11:50:00Z"',
+  '    "checked_at": "2026-10-10T09:50:00Z"',
   '  }',
   '}',
 ]),

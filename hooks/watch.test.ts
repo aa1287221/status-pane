@@ -11,7 +11,7 @@ import { FAKE_ELS, cardTitled, findOverflow, paneParts, renderTree } from './tre
 import type { Node } from './tree'
 import { KINDS, readSideFile } from './sidefile'
 import type { SideIo, SideResult } from './sidefile'
-import { WATCH_MISSING, watchAge, watchHint, watchLines, watchOf } from './watch'
+import { WATCH_MISSING, watchAges, watchHint, watchLines, watchOf } from './watch'
 import type { WatchLine } from './watch'
 
 const DIR = '/tmp/claude-side'
@@ -112,7 +112,8 @@ describe('sync-watch: hub fixtures', () => {
 
   test('the ok cases carry exactly the listed counts, stops, oldest and checked_at', async () => {
     for (const c of EXPECTED.cases) {
-      if (c.verdict !== 'ok' || !c.counts) continue
+      if (c.verdict !== 'ok') continue
+      if (!c.counts) throw new Error(`${c.case}: an ok case without counts`)
       const got = await outcome(c.file)
       expect(got.v, c.case).not.toBeNull()
       const v = got.v!
@@ -130,8 +131,10 @@ describe('sync-watch: hub fixtures', () => {
   test('the stale file shows no value: its count of 99 is not drawn anywhere', async () => {
     const got = await outcome('sync-watch.stale-hour.json')
     expect(got.verdict).toBe('stale')
+    expect(got.v).toBeNull()
+    const fresh = await outcome('sync-watch.stale-hour.json', REF_NOW_MS - 2 * 3_600_000)
+    expect(texts(watchLines(fresh.v!, NOW_SEC)).join('')).toMatch(/99/)
     const snap = withWatch({ ok: false, why: got.why })
-    expect(texts(watchLines(MIXED, NOW_SEC)).join('')).not.toMatch(/99/)
     expect(cardText(snap, 89)).not.toMatch(/99/)
   })
 })
@@ -311,12 +314,21 @@ describe('sync-watch: the card', () => {
   })
 
   test('a reused result also names the age of the last full comparison', () => {
-    const at = (observed: number, checked: number) => watchAge(watchValue({ observedAtSec: NOW_SEC - observed, checkedSec: NOW_SEC - checked }), NOW_SEC)
-    expect(at(30, 30)).toBe('檔案比對 30s ago')
-    expect(at(30, 89)).toBe('檔案比對 30s ago')
-    expect(at(30, 90)).toBe('檔案比對 30s ago（完整比對 1m ago）')
-    expect(at(30, 19_830)).toBe('檔案比對 30s ago（完整比對 5h30m ago）')
-    expect(at(-200, -200)).toBe('檔案比對 0s ago')
+    const at = (observed: number, checked: number) => watchAges(watchValue({ observedAtSec: NOW_SEC - observed, checkedSec: NOW_SEC - checked }), NOW_SEC)
+    expect(at(30, 30)).toEqual(['檔案比對 30s ago'])
+    expect(at(30, 89)).toEqual(['檔案比對 30s ago'])
+    expect(at(30, 90)).toEqual(['檔案比對 30s ago', '完整比對 1m ago'])
+    expect(at(30, 19_830)).toEqual(['檔案比對 30s ago', '完整比對 5h30m ago'])
+    expect(at(-200, -200)).toEqual(['檔案比對 0s ago'])
+  })
+
+  test('both ages stay readable at every width', () => {
+    const v = { ...MIXED, observedAtSec: NOW_SEC - 59 * 60, checkedSec: NOW_SEC - 19_830 }
+    for (let columns = 22; columns <= 122; columns++) {
+      const body = cardText(withWatch({ ok: true, v }), columns)
+      expect(body, `width ${columns}`).toContain('檔案比對 59m')
+      expect(body, `width ${columns}`).toContain('完整比對 5h30m')
+    }
   })
 
   test('a row of the card is one that fits the card at every width', () => {

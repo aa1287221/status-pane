@@ -31,7 +31,7 @@ import { ageText } from './sidefile'
 import { waitingHead, waitingView } from './waiting'
 import { SYNC_FETCH_OLD_SEC, syncHead } from './sync'
 import { HYGIENE_MISSING, HYGIENE_STALE_SEC } from './hygiene'
-import { WATCH_MISSING, watchAge, watchLines } from './watch'
+import { WATCH_MISSING, watchAges, watchLines } from './watch'
 import type { AgentGroup, Dispatch, InflightState, NowState, Res, Snap } from './state'
 
 export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean }
@@ -586,7 +586,7 @@ const watchRows = (w: Snap['watch'], nowSec: number, inner: number): CardRow[] =
   if (!w.ok) return naRows(`檔案比對 ${w.why}`, inner)
   const row = (s: Seg): CardRow => ({ kind: 'text', line: fitLine([s], inner) })
   return [
-    row(seg(watchAge(w.v, nowSec), { dim: true })),
+    ...watchAges(w.v, nowSec).map(t => row(seg(t, { dim: true }))),
     ...watchLines(w.v, nowSec).map(l => row(seg(l.text, l.tone === 'plain' ? {} : { color: PALETTE[l.tone] }))),
   ]
 }

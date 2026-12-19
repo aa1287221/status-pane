@@ -154,11 +154,11 @@ const ageDays = (sec: number, nowSec: number): string => {
   return days < 1 ? '不到 1 天' : `${days} 天`
 }
 
-/** The age of the comparison; a reused result (nothing changed since) also names the last full comparison. */
-export const watchAge = (v: WatchData, nowSec: number): string => {
-  const full = v.observedAtSec - v.checkedSec >= 60 ? `（完整比對 ${ageText(nowSec - v.checkedSec)} ago）` : ''
-  return `檔案比對 ${ageText(nowSec - v.observedAtSec)} ago${full}`
-}
+/** The age of the comparison; a reused result (nothing changed since) adds the last full comparison, on a row of its own so a narrow card keeps it. */
+export const watchAges = (v: WatchData, nowSec: number): string[] => [
+  `檔案比對 ${ageText(nowSec - v.observedAtSec)} ago`,
+  ...(v.observedAtSec - v.checkedSec >= 60 ? [`完整比對 ${ageText(nowSec - v.checkedSec)} ago`] : []),
+]
 
 /** The rows under the SYNC card: one per count that is not zero, the stops, or one line when everything is 0. */
 export const watchLines = (v: WatchData, nowSec: number): WatchLine[] => {
