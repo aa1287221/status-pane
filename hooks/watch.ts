@@ -46,14 +46,14 @@ const clockStamp = (v: unknown, nowSec: number, observedSec: number): number | n
   return sec === null || sec > Math.min(nowSec, observedSec) + SKEW_SEC ? null : sec
 }
 
-/** A names list: at most 8 and no more than its count, each 1 to 160 code points without controls, strictly in code point order. */
-const namesOf = (obj: Record<string, unknown>, key: string, cap: number, path: string): Res<string[]> => {
+/** A names list: at most 8 and no more than its count, each 1 to 160 code points without controls; `sorted` lists are strictly in code point order (both.names is not, SCHEMA.md section 9). */
+const namesOf = (obj: Record<string, unknown>, key: string, cap: number, path: string, sorted = true): Res<string[]> => {
   const v = obj[key]
   if (!Array.isArray(v) || v.length > MAX_NAMES || v.length > cap) return fail(`${path}.${key}`)
   for (const n of v) {
     if (typeof n !== 'string' || cps(n) < 1 || cps(n) > NAME_MAX_CP || CONTROL_RE.test(n)) return fail(`${path}.${key}`)
   }
-  for (let i = 1; i < v.length; i++) {
+  for (let i = 1; sorted && i < v.length; i++) {
     if (cmpCodePoints(v[i - 1] as string, v[i] as string) >= 0) return fail(`${path}.${key}`)
   }
   return { ok: true, v: v as string[] }
@@ -93,7 +93,7 @@ export const watchOf = (r: SideResult, nowSec: number): Res<WatchData> => {
   if (!both.ok) return both
   if (!isCount(both.v.mergeable)) return fail('both.mergeable')
   if (!isCount(both.v.conflicts)) return fail('both.conflicts')
-  const bothNames = namesOf(both.v, 'names', both.v.mergeable + both.v.conflicts, 'both')
+  const bothNames = namesOf(both.v, 'names', both.v.mergeable + both.v.conflicts, 'both', false)
   if (!bothNames.ok) return bothNames
 
   const unsynced = section(d, 'unsynced')

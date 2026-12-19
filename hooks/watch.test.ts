@@ -145,6 +145,26 @@ describe('sync-watch: the reader rules that the file reader does not give', () =
   test('the kind is registered: local, TTL 3600 seconds, no final TTL', () => {
     expect(KINDS['sync-watch']).toMatchObject({ cls: 'local', ttlSec: 3600, finalTtlSec: null })
   })
+
+  test('both.names is not order-checked: a conflict that sorts after a mergeable name is still ok', () => {
+    const conflictFirst = ['projects/-project-demo/memory/z.md', 'projects/-project-demo/memory/a.md']
+    const r: SideResult = {
+      verdict: 'ok', kind: 'sync-watch', producer: { id: 'fixture', host: 'HOST-A' }, station: null, runId: null,
+      observedAtSec: stampSec('2026-10-10T11:59:30Z'), ageSec: 30,
+      data: {
+        remote: 'abcdef012',
+        incoming: { files: 0, commits: 0, hosts: [], names: [] },
+        outgoing: { files: 0, oldest_at: null, names: [] },
+        both: { mergeable: 1, conflicts: 1, names: conflictFirst },
+        unsynced: { foreign: 0, deleted: 0, names: [] },
+        stops: [],
+        checked_at: '2026-10-10T11:50:00Z',
+      },
+    }
+    const w = watchOf(r, NOW_SEC)
+    expect(w.ok).toBe(true)
+    if (w.ok) expect(w.v.both.names).toEqual(conflictFirst)
+  })
 })
 
 // ---- the card's lines ----
