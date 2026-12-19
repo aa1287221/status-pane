@@ -1,9 +1,9 @@
 // Test-only: copies of the hub's sync-watch fixtures (SCHEMA.md section 9 and 10, ticket #303), one string per line,
-// so every byte is visible. Source: the hub commit cc3a7b9 (branch t303-sync-watch, not pushed yet). The hub files are
+// so every byte is visible. Source: the hub commit f212b89. The hub files are
 // canonical; watch.test.ts compares every copy with the sha256 in EXPECTED_TEXT and reads each through the real reader.
 // Never regenerate them with a writer. Hosts and paths are invented (HOST-A..HOST-I, -project-demo).
 
-export const HUB_COMMIT = 'cc3a7b9'
+export const HUB_COMMIT = 'f212b89'
 
 const text = (lines: string[]): string => lines.join('\n') + '\n'
 
