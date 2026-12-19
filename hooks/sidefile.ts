@@ -43,7 +43,7 @@ export type SideNa = {
 
 export type SideResult = SideOk | SideNa
 
-/** `intFields` are `data` members whose raw literal must be a JSON integer (JSON.parse reads `3.0` and `3e0` as 3). */
+/** `intFields` are `data` members (dotted for a member of an object, `incoming.files`) whose raw literal must be a JSON integer (JSON.parse reads `3.0` and `3e0` as 3). */
 export type KindSpec = { cls: 'local' | 'synced'; ttlSec: number | null; finalTtlSec: number | null; intFields?: readonly string[] }
 
 /** Section 9. A null TTL never expires; a null final TTL means `data.final` is ignored. */
@@ -54,6 +54,12 @@ export const KINDS: Record<string, KindSpec> = {
   'review-lane': { cls: 'local', ttlSec: 300, finalTtlSec: 86_400 },
   waiting: { cls: 'synced', ttlSec: null, finalTtlSec: null },
   'git-hygiene': { cls: 'local', ttlSec: null, finalTtlSec: null },
+  'sync-watch': {
+    cls: 'local',
+    ttlSec: 3600,
+    finalTtlSec: null,
+    intFields: ['incoming.files', 'incoming.commits', 'outgoing.files', 'both.mergeable', 'both.conflicts', 'unsynced.foreign', 'unsynced.deleted'],
+  },
 }
 
 export const SIDE_MAX_BYTES = 64 * 1024
@@ -278,6 +284,16 @@ const topLevelRaw = (text: string, wanted: string): string | null => {
   }
 }
 
+/** The raw literal at a dotted path inside a raw object; null when a step is missing or is not an object. */
+const rawAt = (text: string, path: string): string | null => {
+  let cur: string | null = text
+  for (const key of path.split('.')) {
+    if (cur === null || cur[0] !== '{') return null
+    cur = topLevelRaw(cur, key)
+  }
+  return cur
+}
+
 // ---- judging one file (section 4) ----
 
 const isControl = (cp: number): boolean => cp <= 0x1f || (cp >= 0x7f && cp <= 0x9f) || cp === 0x2028 || cp === 0x2029
@@ -372,7 +388,7 @@ const judge = (bytes: Uint8Array, nameKind: string, parts: string[], nowMs: numb
   }
   const dataRaw = data !== null && spec.intFields ? topLevelRaw(text, 'data') : null
   for (const field of spec.intFields ?? []) {
-    const literal = dataRaw === null ? null : topLevelRaw(dataRaw, field)
+    const literal = dataRaw === null ? null : rawAt(dataRaw, field)
     // a missing member is the card's to report; this is only about a literal that JSON.parse would let through
     if (literal !== null && !INT_RE.test(literal)) return bad(`data.${field} 不是 JSON 整數字面量`)
   }

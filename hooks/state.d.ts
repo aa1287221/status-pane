@@ -129,6 +129,18 @@ export type HygieneEntry = { event: string; repo: string; firstLine: string; lin
 /** The GIT HYGIENE card: the entries the record holds, newest first (1 to 5). */
 export type HygieneData = { entries: HygieneEntry[] }
 
+/** The SYNC card's file watch (kind `sync-watch`, SCHEMA.md section 9, #303): what a pull and a push would move. Lists hold at most 8 names; `oldestSec` is null when nothing is to send. */
+export type WatchData = {
+  remote: string
+  incoming: { files: number; commits: number; hosts: string[]; names: string[] }
+  outgoing: { files: number; oldestSec: number | null; names: string[] }
+  both: { mergeable: number; conflicts: number; names: string[] }
+  unsynced: { foreign: number; deleted: number; names: string[] }
+  stops: string[]
+  checkedSec: number
+  observedAtSec: number
+}
+
 /** Everything the pane and the tail draw from; written by one refresh. */
 export type Snap = {
   at: number
@@ -161,6 +173,8 @@ export type Snap = {
   sync?: Res<SyncData>
   /** The GIT HYGIENE card (kind `git-hygiene`, #151); absent unless the `hygiene` row is on. */
   hygiene?: Res<HygieneData>
+  /** The SYNC card's file watch (kind `sync-watch`, #303); absent when the SYNC row is off. */
+  watch?: Res<WatchData>
   /** What the settings said of the tracker hooks at this refresh; kept when a later read fails. */
   hooks: HookVerdicts
 }
