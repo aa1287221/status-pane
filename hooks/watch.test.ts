@@ -11,7 +11,7 @@ import { FAKE_ELS, cardTitled, findOverflow, paneParts, renderTree } from './tre
 import type { Node } from './tree'
 import { KINDS, readSideFile } from './sidefile'
 import type { SideIo, SideResult } from './sidefile'
-import { WATCH_MISSING, watchHint, watchLines, watchOf } from './watch'
+import { WATCH_MISSING, watchAge, watchHint, watchLines, watchOf } from './watch'
 import type { WatchLine } from './watch'
 
 const DIR = '/tmp/claude-side'
@@ -258,6 +258,16 @@ describe('sync-watch: the tail hint', () => {
     expect(tailText(fileHint, REF_NOW_MS, 0)!.startsWith('SYNC 收3 送5 衝突1')).toBe(true)
   })
 
+  test('the tail is trimmed by the cells it takes, two for each Chinese character', () => {
+    const big = watchValue({
+      incoming: { files: 5000, commits: 1, hosts: [], names: [] }, outgoing: { files: 5000, oldestSec: NOW_SEC, names: [] },
+      both: { mergeable: 0, conflicts: 5000, names: [] }, stops: ['review-hold'],
+    })
+    const tail = tailText(withWatch({ ok: true, v: big }), REF_NOW_MS, 0)!
+    expect(tail.startsWith('SYNC 收999+ 送999+ 衝突999+ 已停 · ')).toBe(true)
+    expect(dw(tail)).toBeLessThanOrEqual(48)
+  })
+
   test('without the file the old commit hint stays, and the sync row switches all of it off', () => {
     const sync = { ok: true as const, v: { branch: 'sync-data-v2', upstream: 'origin/sync-data-v2', ahead: 0, behind: 3, lastPushSec: null, lastFetchSec: null, observedAtSec: NOW_SEC } }
     expect(tailText(withWatch({ ok: false, why: WATCH_MISSING }, {}, sync), REF_NOW_MS, 0)).toContain('SYNC -3 PULL')
@@ -289,6 +299,24 @@ describe('sync-watch: the card', () => {
     expect(body).toContain('收 3 檔（HOST-A）')
     expect(body).toContain('衝突 1')
     expect(body).toContain('已停：有檔案待審')
+  })
+
+  test('the comparison shows its own age, above its rows, whatever the commit reader says', () => {
+    const v = { ...MIXED, observedAtSec: NOW_SEC - 50 * 60, checkedSec: NOW_SEC - 50 * 60 }
+    for (const sync of [SYNC_OK, { ok: false, why: 'n/a（過期 21 分鐘）' } as Snap['sync']]) {
+      const body = cardText(makeSnap({ sync, watch: { ok: true, v } }), 89)
+      expect(body).toContain('檔案比對 50m ago')
+      expect(body.indexOf('檔案比對 50m ago')).toBeLessThan(body.indexOf('收 3 檔'))
+    }
+  })
+
+  test('a reused result also names the age of the last full comparison', () => {
+    const at = (observed: number, checked: number) => watchAge(watchValue({ observedAtSec: NOW_SEC - observed, checkedSec: NOW_SEC - checked }), NOW_SEC)
+    expect(at(30, 30)).toBe('檔案比對 30s ago')
+    expect(at(30, 89)).toBe('檔案比對 30s ago')
+    expect(at(30, 90)).toBe('檔案比對 30s ago（完整比對 1m ago）')
+    expect(at(30, 19_830)).toBe('檔案比對 30s ago（完整比對 5h30m ago）')
+    expect(at(-200, -200)).toBe('檔案比對 0s ago')
   })
 
   test('a row of the card is one that fits the card at every width', () => {

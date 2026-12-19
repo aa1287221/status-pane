@@ -2,7 +2,7 @@
 // Pure: no I/O, no clock. Imports nothing from model.ts or pane.ts, so both can import this file.
 
 import type { Res, WatchData } from './state'
-import { SKEW_SEC, parseStamp } from './sidefile'
+import { SKEW_SEC, ageText, parseStamp } from './sidefile'
 import type { SideResult } from './sidefile'
 
 /** The reader text for no file: the expected state (no session has run the producer yet), so the card adds nothing. */
@@ -152,6 +152,12 @@ const nameSuffix = (list: string[]): string => (list.length > 0 ? `  ${shortName
 const ageDays = (sec: number, nowSec: number): string => {
   const days = Math.floor((nowSec - sec) / DAY_SEC)
   return days < 1 ? '不到 1 天' : `${days} 天`
+}
+
+/** The age of the comparison; a reused result (nothing changed since) also names the last full comparison. */
+export const watchAge = (v: WatchData, nowSec: number): string => {
+  const full = v.observedAtSec - v.checkedSec >= 60 ? `（完整比對 ${ageText(nowSec - v.checkedSec)} ago）` : ''
+  return `檔案比對 ${ageText(nowSec - v.observedAtSec)} ago${full}`
 }
 
 /** The rows under the SYNC card: one per count that is not zero, the stops, or one line when everything is 0. */

@@ -595,7 +595,7 @@ const buildTail = (snap: Snap | null, nowMs: number, tzMin?: number): string | n
   parts.push(staleness(snap.at, nowMs) === 'fresh' ? fmtClock(snap.at, tzMin, false) : 'stale')
   const sync = syncTail(snap, nowMs)
   if (sync !== null) parts.unshift(sync) // the trim below drops from the end
-  while (parts.length > 1 && parts.join(TAIL_SEP).length > TAIL_MAX) parts.pop()
+  while (parts.length > 1 && dw(parts.join(TAIL_SEP)) > TAIL_MAX) parts.pop()
   return parts.join(TAIL_SEP)
 }
 
