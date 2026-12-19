@@ -205,6 +205,15 @@ describe('sync-watch: card lines', () => {
     expect(line.startsWith('收 1 檔  memory/')).toBe(true)
   })
 
+  test('names that share a tail are drawn with the segments that tell them apart', () => {
+    const same = watchValue({ outgoing: { files: 3, oldestSec: NOW_SEC - 3 * 86_400, names: [
+      'projects/-project-alpha/memory/MEMORY.md', 'projects/-project-beta/memory/MEMORY.md', 'projects/-project-gamma/memory/MEMORY.md',
+    ] } })
+    expect(texts(watchLines(same, NOW_SEC))[0]).toBe(
+      '送 3 檔（最舊 3 天）  -project-alpha/memory/MEMORY.md, -project-beta/memory/MEMORY.md, -project-gamma/memory/MEMORY.md',
+    )
+  })
+
   test('the reader strips bidi controls from a name it draws', () => {
     const v = watchValue({ incoming: { files: 1, commits: 1, hosts: [], names: ['scripts/\u202etool.py'] } })
     expect(texts(watchLines(v, NOW_SEC))[0]).toBe('收 1 檔  scripts/tool.py')

@@ -127,10 +127,18 @@ export const watchOf = (r: SideResult, nowSec: number): Res<WatchData> => {
 /** One row of the card: its text and tone (red for a conflict or a stop, yellow for what is not backed up). */
 export type WatchLine = { text: string; tone: 'plain' | 'red' | 'yellow' }
 
-/** The last two segments of a repo path: the name the card shows (the full path is in the record). */
-export const shortPath = (p: string): string => p.replace(BIDI_RE, '').split('/').filter(Boolean).slice(-2).join('/')
+/** The shortest tail of each repo path that differs from the others in the list, at least the last two segments. */
+export const shortNames = (list: string[]): string[] => {
+  const segs = list.map(p => p.replace(BIDI_RE, '').split('/').filter(Boolean))
+  const tail = (s: string[], n: number): string => s.slice(-n).join('/')
+  return segs.map((s, i) => {
+    let n = Math.min(2, s.length)
+    while (n < s.length && segs.some((o, j) => j !== i && tail(o, n) === tail(s, n))) n++
+    return tail(s, n)
+  })
+}
 
-const nameSuffix = (list: string[]): string => (list.length > 0 ? `  ${list.slice(0, SHOWN).map(shortPath).join(', ')}` : '')
+const nameSuffix = (list: string[]): string => (list.length > 0 ? `  ${shortNames(list.slice(0, SHOWN)).join(', ')}` : '')
 
 /** `1 天` from a whole day; under a day, or a stamp not yet past, is 不到 1 天. */
 const ageDays = (sec: number, nowSec: number): string => {
