@@ -31,6 +31,7 @@ import { ageText } from './sidefile'
 import { waitingHead, waitingView } from './waiting'
 import { SYNC_FETCH_OLD_SEC, syncHead } from './sync'
 import { HYGIENE_MISSING, HYGIENE_STALE_SEC } from './hygiene'
+import { WATCH_MISSING, watchAges, watchLines } from './watch'
 import type { AgentGroup, Dispatch, InflightState, NowState, Res, Snap } from './state'
 
 export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean }
@@ -579,14 +580,26 @@ const bgRows = (bg: Res<Inflight>, inner: number): CardRow[] => {
   return rows
 }
 
-/** The SYNC card: the headline, then ahead and behind of sync-data-v2 against its last fetch, with the age of each reading. */
+/** The file watch's rows under the SYNC card: none for a missing file, one dim reason for any other n/a, else its own age and one row per count. */
+const watchRows = (w: Snap['watch'], nowSec: number, inner: number): CardRow[] => {
+  if (!w || (!w.ok && w.why === WATCH_MISSING)) return []
+  if (!w.ok) return naRows(`檔案比對 ${w.why}`, inner)
+  const row = (s: Seg): CardRow => ({ kind: 'text', line: fitLine([s], inner) })
+  return [
+    ...watchAges(w.v, nowSec).map(t => row(seg(t, { dim: true }))),
+    ...watchLines(w.v, nowSec).map(l => row(seg(l.text, l.tone === 'plain' ? {} : { color: PALETTE[l.tone] }))),
+  ]
+}
+
+/** The SYNC card: the headline, then ahead and behind of sync-data-v2 against its last fetch, with the age of each reading, then the file watch. */
 const syncCard = (snap: Snap, width: number, inner: number, c: Ctx): Card => {
   const r = snap.sync
-  if (!r) return { id: 'sync', width, rows: [titleRow('SYNC', null, inner)] }
-  if (!r.ok) return { id: 'sync', width, rows: [titleRow('SYNC', null, inner), ...naRows(r.why, inner)] }
+  const nowSec = c.nowMs / 1000
+  const watch = watchRows(snap.watch, nowSec, inner)
+  if (!r) return { id: 'sync', width, rows: [titleRow('SYNC', null, inner), ...watch] }
+  if (!r.ok) return { id: 'sync', width, rows: [titleRow('SYNC', null, inner), ...naRows(r.why, inner), ...watch] }
   const v = r.v
   const head = syncHead(v)
-  const nowSec = c.nowMs / 1000
   const ago = (sec: number) => `${ageText(Math.max(0, Math.floor(nowSec - sec)))} ago`
   const fetchOld = v.lastFetchSec === null || nowSec - v.lastFetchSec > SYNC_FETCH_OLD_SEC
   return {
@@ -606,6 +619,7 @@ const syncCard = (snap: Snap, width: number, inner: number, c: Ctx): Card => {
       ),
       ...kv('age', [plain(ageText(Math.max(0, Math.floor(nowSec - v.observedAtSec))))], inner),
       ...kv('observed', [plain(fmtClock(v.observedAtSec * 1000, c.tzMin, true))], inner),
+      ...watch,
     ],
   }
 }

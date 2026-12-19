@@ -1,6 +1,7 @@
 // Pure functions behind status-pane: no $ calls, so every path runs offline.
 
 import { syncHint } from './sync'
+import { watchHint } from './watch'
 import type { AgentGroup, BgItem, BgKind, BgStart, InflightState, CpuSample, HookVerdicts, McpInfo, MemInfo, NowState, Res, RowKey, Snap, Toggles, ToolRun } from './state'
 import { waitingHint } from './waiting'
 
@@ -569,6 +570,13 @@ const TAIL_SEP = ' · '
 /** The context percentage, or null when it is unknown: the engine gave none, or the session has no tokens yet. */
 export const knownContextPct = (v: { pct: number | null; used: number }): number | null => (v.pct !== null && v.used > 0 ? v.pct : null)
 
+/** The SYNC tail segment: the file watch's hint once its file reads (it replaces the commit hint), else the commit hint. */
+const syncTail = (snap: Snap, nowMs: number): string | null => {
+  if (!snap.toggles.enabled || !snap.toggles.rows.sync) return null
+  if (snap.watch?.ok) return watchHint(snap.watch.v, nowMs / 1000)
+  return syncHint(snap)
+}
+
 const buildTail = (snap: Snap | null, nowMs: number, tzMin?: number): string | null => {
   if (!snap || !snap.toggles.enabled) return null
   const on = snap.toggles.rows
@@ -585,9 +593,9 @@ const buildTail = (snap: Snap | null, nowMs: number, tzMin?: number): string | n
   }
   if (on.cost && snap.cost.ok) parts.push(`$${snap.cost.v.session.toFixed(2)}`)
   parts.push(staleness(snap.at, nowMs) === 'fresh' ? fmtClock(snap.at, tzMin, false) : 'stale')
-  const sync = syncHint(snap)
+  const sync = syncTail(snap, nowMs)
   if (sync !== null) parts.unshift(sync) // the trim below drops from the end
-  while (parts.length > 1 && parts.join(TAIL_SEP).length > TAIL_MAX) parts.pop()
+  while (parts.length > 1 && dw(parts.join(TAIL_SEP)) > TAIL_MAX) parts.pop()
   return parts.join(TAIL_SEP)
 }
 
