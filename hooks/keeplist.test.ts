@@ -873,6 +873,12 @@ describe('engine: where the tasks are read from', () => {
     expect(SEEN[0]!.instructions).toBe(blockOf('Open tasks:', '- #1 [pending] in the config dir'))
   })
 
+  test('with no HOME, USERPROFILE is the home folder the list is read from', async ($, on) => {
+    const { compact } = await setup($, on, { env: { ...ON, USERPROFILE: '/root' }, edit: w => { delete w.env.HOME; putTask(w, 9, { subject: 'under the profile' }) } })
+    await compact()
+    expect(SEEN[0]!.instructions).toBe(blockOf('Open tasks:', '- #9 [pending] under the profile'))
+  })
+
   test('CLAUDE_CODE_TASK_LIST_ID wins over the session id, and a character outside [A-Za-z0-9_-] is a dash', async ($, on) => {
     const { compact } = await setup($, on, { env: { ...ON, CLAUDE_CODE_TASK_LIST_ID: 'my list/1' }, edit: w => { putTask(w, 1, { subject: 'in the named list' }, taskDir('my-list-1')); putTask(w, 9, { subject: 'in the session list' }) } })
     await compact()

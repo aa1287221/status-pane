@@ -85,6 +85,10 @@ type Run = {
   syncState: SyncRefreshState
 }
 
+/** HOME, else USERPROFILE (native Windows sets no HOME): the first one that is not empty. */
+const homeOf = async ($: EngineInterface): Promise<string | undefined> =>
+  (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || undefined
+
 /** The seam collect.ts reads and writes through; `$` cannot be passed across an import. */
 const ioOf = ($: EngineInterface): Io => ({
   now: () => $.clock.now(),
@@ -94,7 +98,7 @@ const ioOf = ($: EngineInterface): Io => ({
   model: () => $.session.model(),
   version: async () => (await $.session.version()).version,
   usage: () => $.session.usage(),
-  home: () => $.env.get('HOME'),
+  home: () => homeOf($),
   tmpdir: () => $.env.get('TMPDIR'),
   configDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
   effortEnv: () => $.env.get('CLAUDE_EFFORT'),
@@ -105,6 +109,8 @@ const ioOf = ($: EngineInterface): Io => ({
   read: path => $.fs.read(path),
   readBytes: path => readBytesCapped({ stat: p => $.fs.stat(p), read: p => $.fs.read(p, { as: 'bytes' }) }, path),
   write: (path, text) => $.fs.write(path, text),
+  rename: (from, to) => $.fs.rename(from, to),
+  remove: path => $.fs.remove(path),
   list: path => $.fs.list(path),
   run: (argv, init) => $.process.run(argv, init),
   takeLines: async sid => {
@@ -238,7 +244,7 @@ const armSync = ($: EngineInterface, run: Run): void => {
       return snap !== null && snap.toggles.enabled && snap.toggles.rows.sync
     },
     configDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
-    home: () => $.env.get('HOME'),
+    home: () => homeOf($),
     exists: path => $.fs.exists(path),
     run: (argv, init) => $.process.run(argv, init),
     log: text => {
@@ -440,7 +446,7 @@ const clip = (text: string, max = 200): string => (text.length > max ? `${text.s
 const gatherTasks = async ($: EngineInterface, sessionId: string): Promise<TaskRead> => {
   const env = {
     CLAUDE_CONFIG_DIR: await $.env.get('CLAUDE_CONFIG_DIR'),
-    HOME: await $.env.get('HOME'),
+    HOME: await homeOf($),
     CLAUDE_CODE_TASK_LIST_ID: await $.env.get('CLAUDE_CODE_TASK_LIST_ID'),
   }
   const where = taskDirOf(env, sessionId)

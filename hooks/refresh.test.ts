@@ -201,7 +201,7 @@ describe('R23 a damaged cum file', () => {
 })
 
 describe('R14 the shared files are written atomically', () => {
-  test('the cum file goes in through a temp file and mv; no temp file is left and nothing is written in place', async ($, on) => {
+  test('the cum file goes in through a temp file and a rename; no temp file is left, nothing is written in place, and no process runs', async ($, on) => {
     const { world } = await boot($, on)
 
     const temps = world.writes.filter(w => w.path.startsWith(`${CUM_FILE}.`))
@@ -210,6 +210,7 @@ describe('R14 the shared files are written atomically', () => {
     expect(world.writes.some(w => w.path === CUM_FILE)).toBe(false)
     expect(world.moves.filter(m => m.to === CUM_FILE)).toEqual([{ from: temps[0]?.path ?? '', to: CUM_FILE }])
     expect(tmpFiles(world)).toEqual([])
+    expect(world.ran.filter(r => r.argv.some(a => a.endsWith('.tmp')))).toEqual([])
   })
 
   test('so does the shared rate-limit file, whose temp name differs on every try', async ($, on) => {
@@ -217,11 +218,12 @@ describe('R14 the shared files are written atomically', () => {
 
     expect(world.writes.some(w => w.path === SNAP_FILE)).toBe(false)
     expect(world.moves.filter(m => m.to === SNAP_FILE)).toHaveLength(1)
-    expect(world.ran.filter(r => r.argv[0] === 'mv' && r.argv[1] === '-f')).toHaveLength(2)
+    expect(world.ran.filter(r => r.argv.some(a => a.endsWith('.tmp')))).toEqual([])
   })
 
-  test('when mv fails the data is still written, directly, and each fallback counts as an error in the SYSTEM card', async ($, on) => {
+  test('when the rename and mv both fail the data is still written, directly, one error per file in the SYSTEM card, and no temp file is left', async ($, on) => {
     const { world } = await boot($, on, w => {
+      w.denyRename = true
       w.denyMv = true
     })
 
@@ -232,21 +234,72 @@ describe('R14 the shared files are written atomically', () => {
     expect(errorsOf(await paneView($))).toMatch(ERRORS(2))
   })
 
-  test('a fallback on an early try of the shared file still counts when a later try goes through mv', async ($, on) => {
+  test('a fallback on an early try of the shared file still counts when a later try goes through the rename', async ($, on) => {
     let clobbered = false
     const { world } = await boot($, on, w => {
       w.denyMvFor.add(SNAP_FILE)
+      w.denyRenameFor.add(SNAP_FILE)
       w.onWrite = path => {
         if (path !== SNAP_FILE || clobbered) return
         clobbered = true
-        // a competing writer replaces the file, and mv works again for the retry
+        // a competing writer replaces the file, and the rename and mv work again for the retry
         w.denyMvFor.delete(SNAP_FILE)
+        w.denyRenameFor.delete(SNAP_FILE)
         w.files.set(SNAP_FILE, JSON.stringify({ competing: { t: NOW_SEC, five_hour: null, seven_day: null } }))
       }
     })
 
     expect(world.moves.filter(m => m.to === SNAP_FILE)).toHaveLength(1)
     expect(errorsOf(await paneView($))).toMatch(ERRORS(1))
+  })
+
+  test('rename refused, mv works: the file moves by mv, nothing is written in place, and no error is counted', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.denyRename = true
+    })
+
+    expect(cumOf(world)).toMatchObject({ cost: { total: 3.5 } })
+    expect(world.moves.filter(m => m.to === CUM_FILE)).toHaveLength(1)
+    expect(world.ran.filter(r => r.argv[0] === 'mv' && r.argv[1] === '-f')).toHaveLength(2)
+    expect(world.writes.some(w => w.path === CUM_FILE)).toBe(false)
+    expect(tmpFiles(world)).toEqual([])
+    expect(errorsOf(await paneView($))).not.toMatch(/ \d+ errors?$/)
+  })
+
+  test('both refused, remove works: the temp file goes by remove and no rm process runs', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.denyRename = true
+      w.denyMv = true
+    })
+
+    expect(world.writes.some(w => w.path === CUM_FILE)).toBe(true)
+    expect(world.ran.filter(r => r.argv[0] === 'rm')).toEqual([])
+    expect(tmpFiles(world)).toEqual([])
+  })
+
+  test('both refused and remove refused: rm is tried for each temp file, nothing rejects, and the data is in place', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.denyRename = true
+      w.denyMv = true
+      w.denyRemove = true
+    })
+
+    expect(cumOf(world)).toMatchObject({ cost: { total: 3.5 } })
+    expect(world.writes.some(w => w.path === CUM_FILE)).toBe(true)
+    expect(world.ran.filter(r => r.argv[0] === 'rm' && r.argv[1] === '-f')).toHaveLength(2)
+    expect(tmpFiles(world)).toEqual([])
+    expect(errorsOf(await paneView($))).toMatch(ERRORS(2))
+  })
+
+  test('a temp file that was never written: the data goes in place, the clean-up does not raise, and one error per file', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.denyTmpWrite = true
+    })
+
+    expect(cumOf(world)).toMatchObject({ cost: { total: 3.5 } })
+    expect(world.writes.some(w => w.path === CUM_FILE)).toBe(true)
+    expect(tmpFiles(world)).toEqual([])
+    expect(errorsOf(await paneView($))).toMatch(ERRORS(2))
   })
 })
 
@@ -1210,5 +1263,44 @@ describe('agents and edited rows', () => {
     const body = await bodyOf($, 'ACTIVITY')
     expect(body.slice(-2)).toEqual([spread('agents', 'idle', 24), spread('edited', 'idle', 24)])
     expect(body.slice(0, -2).join('').replace(/\s/g, '')).toBe('in-flightn/a（agentsfilemissing）')
+  })
+})
+
+describe('the home folder: HOME, else USERPROFILE, as native Windows sets no HOME', () => {
+  test('HOME unset and USERPROFILE set: the quota rows and the rest read values, not n/a', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      delete w.env.HOME
+      w.env.USERPROFILE = '/root'
+    })
+    const parts = await paneView($)
+    expect(cardOf(parts, '5H').value).toBe('23%')
+    expect(cardOf(parts, '7D').value).toBe('61%')
+    expect(cardOf(parts, 'SYSTEM').body.join('\n')).not.toMatch(/n\/a/)
+    expect(cardOf(parts, 'WAITING').body.join('\n')).not.toMatch(/n\/a/)
+    expect(world.reads.filter(p => p.startsWith('/root/.claude/'))).not.toEqual([])
+  })
+
+  test('HOME wins when both are set', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.env.USERPROFILE = '/nowhere'
+    })
+    expect(cardOf(await paneView($), '7D').value).toBe('61%')
+    expect(world.reads.some(p => p.startsWith('/nowhere'))).toBe(false)
+    expect(world.ran.some(r => r.argv.join(' ').includes('/nowhere'))).toBe(false)
+  })
+
+  test('an empty HOME falls through to USERPROFILE', async ($, on) => {
+    await boot($, on, w => {
+      w.env.HOME = ''
+      w.env.USERPROFILE = '/root'
+    })
+    expect(cardOf(await paneView($), '7D').value).toBe('61%')
+  })
+
+  test('neither set: the rows say so, as they do today', async ($, on) => {
+    await boot($, on, w => {
+      delete w.env.HOME
+    })
+    expect(JSON.stringify(await paneView($))).toContain('n/a (HOME is not set)')
   })
 })

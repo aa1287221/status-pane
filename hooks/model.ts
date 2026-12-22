@@ -280,6 +280,12 @@ export const effortColor = (level: string): { color?: string; dim?: boolean } =>
 
 /** `~` for a cwd under home (on a path boundary), else the last two components (L315-319). */
 export const shortDir = (cwd: string, home: string | undefined): string => {
+  // a Windows cwd: its home is cut with backslashes, and a Linux name with one still goes the / way
+  if (cwd && !cwd.startsWith('/') && cwd.includes('\\')) {
+    const winBase = (home ?? '').replace(/[\\/]+$/, '')
+    if (winBase && (cwd === winBase || cwd.startsWith(`${winBase}\\`))) return `~${cwd.slice(winBase.length)}`
+    return cwd.split('\\').slice(-2).join('\\')
+  }
   const base = (home ?? '').replace(/\/+$/, '')
   if (cwd && base && (cwd === base || cwd.startsWith(`${base}/`))) return `~${cwd.slice(base.length)}`
   return cwd.split('/').slice(-2).join('/')
