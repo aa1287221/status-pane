@@ -231,8 +231,11 @@ export const atomicWrite = async (io: Io, path: string, text: string): Promise<b
   } catch {
     // the temp file could not be written: the data goes in place below
   }
-  await io.write(path, text)
-  await dropTmp(io, tmp)
+  try {
+    await io.write(path, text)
+  } finally {
+    await dropTmp(io, tmp) // a refused write must not leave the temp file either
+  }
   return true
 }
 

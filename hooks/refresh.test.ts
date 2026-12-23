@@ -334,6 +334,29 @@ describe('R14 the shared files are written atomically', () => {
     expect(removed).toBe(true)
   })
 
+  test('a write in place that is refused too still removes the temp file, and the refusal reaches the caller', async () => {
+    const files = new Set<string>()
+    const target = '/home/u/.claude/file.json'
+    const io = {
+      write: async (path: string) => {
+        if (path === target) throw new Error('EBUSY')
+        files.add(path)
+      },
+      rename: async () => {
+        throw new Error('EPERM')
+      },
+      run: async () => {
+        throw new Error('spawn ENOENT')
+      },
+      remove: async (path: string) => {
+        files.delete(path)
+      },
+    } as unknown as Io
+    const failed = await atomicWrite(io, target, 'text').then(() => '', err => String(err))
+    expect(failed).toContain('EBUSY')
+    expect([...files]).toEqual([])
+  })
+
   test('a temp file that was never written: the data goes in place, the clean-up does not raise, and one error per file', async ($, on) => {
     const { world } = await boot($, on, w => {
       w.denyTmpWrite = true
