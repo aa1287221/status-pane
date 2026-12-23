@@ -368,11 +368,13 @@ const collectQuota = async (io: Io, b: Base, u: SessionUsage, input: RefreshIn):
   const five = rlWindow(u.rateLimits.find(r => r.kind === 'five_hour'))
   const seven = rlWindow(u.rateLimits.find(r => r.kind === 'seven_day'))
   const mine: RlSnap = { t: nowSec, five_hour: five, seven_day: seven }
-  let snaps: RlSnaps = {}
+  // no reading yet (a session that just started, `claude -p`): writing it would hand nulls to whoever takes the newest entry
+  const silent = five === null && seven === null
+  let snaps: RlSnaps = silent ? asSnaps(parseJson(await readOpt(io, file))) : {}
   let fellBack = false
   // the write is atomic now, but another session can still write between our read and our write:
   // re-reading until our entry shows is what keeps theirs from erasing it
-  for (let attempt = 0; attempt < CAS_TRIES; attempt++) {
+  for (let attempt = 0; !silent && attempt < CAS_TRIES; attempt++) {
     const merged = mergeSnap(asSnaps(parseJson(await readOpt(io, file))), b.sid, mine, nowSec)
     if (!input.isCurrent()) throw new Error('superseded by a newer refresh')
     fellBack = (await atomicWrite(io, file, JSON.stringify(merged))) || fellBack
