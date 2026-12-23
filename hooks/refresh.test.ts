@@ -968,6 +968,18 @@ describe('the shared rate-limit file', () => {
     expect(Object.keys(JSON.parse(world.files.get(SNAP_FILE) ?? '')).sort()).toEqual(['competing', SID].sort())
   })
 
+  test('a session that has no reading yet writes nothing and shows the newest one of the others', async ($, on) => {
+    const others = JSON.stringify({ other: entry(NOW_SEC - 20, 40, NOW_SEC + 9000) })
+    const { world } = await boot($, on, w => {
+      setUsage(w, { rateLimits: [] })
+      w.files.set(SNAP_FILE, others)
+    })
+
+    expect(world.files.get(SNAP_FILE)).toBe(others)
+    expect(world.moves.some(m => m.to === SNAP_FILE)).toBe(false)
+    expect(cardOf(await paneView($), '5H').value).toBe('40%')
+  })
+
   test('a percentage with a fraction is rounded, as statusline.js rounds it', async ($, on) => {
     await boot($, on, w =>
       setUsage(w, {
