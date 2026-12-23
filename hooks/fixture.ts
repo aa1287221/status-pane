@@ -416,6 +416,9 @@ const STEP_MS = 1000
 
 const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
 
+/** Native Windows hands a hook `C:\a\b` for `/a/b`; the fake files are keyed the POSIX way. */
+const posix = (path: string): string => (/^[A-Za-z]:[\\/]/.test(path) ? path.slice(2).replaceAll('\\', '/') : path)
+
 /**
  * Registers the bottom of every `$` call the plugin makes, from `world`. Must run before the test's
  * first call on `$`. Returns the mock clock that paces the plugin's timers.
@@ -456,7 +459,7 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     return next(e)
   })
 
-  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.start', (_$, e) => ({ cwd: posix(e.cwd) }))
   on('session.id', () => ({ value: world.session.id }))
   on('session.cwd', () => ({ value: world.session.cwd }))
   on('session.model', () => ({ value: world.session.model }))
@@ -482,16 +485,19 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     return { value: world.openResult }
   })
 
-  on('fs.exists', (_$, e) => {
+  on('fs.exists', (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     if (world.denyExists.has(e.path)) return { deny: `EACCES: permission denied, stat '${e.path}'` }
     return { value: world.files.has(e.path) || [...world.files.keys()].some(k => k.startsWith(`${e.path}/`)) }
   })
-  on('fs.stat', (_$, e) => {
+  on('fs.stat', (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     const text = world.files.get(e.path)
     if (text === undefined) return { deny: `ENOENT: no such file or directory, stat '${e.path}'` }
     return { value: { kind: 'file', size: new TextEncoder().encode(text).length, mtimeMs: 0, isLink: false } }
   })
-  on('fs.read', async (_$, e) => {
+  on('fs.read', async (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     world.reads.push(e.path)
     const gate = world.stalls.get(`fs.read:${e.path}`)?.shift()
     if (gate) await gate
@@ -501,7 +507,8 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     if (e.as === 'bytes') return { value: { base64: btoa(unescape(encodeURIComponent(text))) } }
     return { value: text }
   })
-  on('fs.write', async (_$, e) => {
+  on('fs.write', async (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     const gate = stallGate(world, 'fs.write:', e.path)
     if (gate) await gate
     // a refused file refuses its `<file>.<id>.tmp` siblings too
@@ -515,7 +522,8 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     return { value: undefined }
   })
   // the native moves: a rename records a move as `mv` does, so the assertions on world.moves hold for both
-  on('fs.rename', (_$, e) => {
+  on('fs.rename', (_$, raw) => {
+    const e = { from: posix(raw.from), to: posix(raw.to) }
     const text = world.files.get(e.from)
     if (world.denyRename || world.denyRenameFor.has(e.to) || text === undefined) {
       return { deny: `EACCES: permission denied, rename '${e.from}' -> '${e.to}'` }
@@ -526,13 +534,15 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     world.onWrite?.(e.to, text)
     return { value: undefined }
   })
-  on('fs.remove', (_$, e) => {
+  on('fs.remove', (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     if (world.denyRemove || world.denyRemoveFor.has(e.path)) return { deny: `EACCES: permission denied, unlink '${e.path}'` }
     if (!world.files.has(e.path)) return { deny: `ENOENT: no such file or directory, unlink '${e.path}'` }
     world.files.delete(e.path)
     return { value: undefined }
   })
-  on('fs.list', async (_$, e) => {
+  on('fs.list', async (_$, raw) => {
+    const e = { ...raw, path: posix(raw.path) }
     const gate = world.stalls.get(`fs.list:${e.path.replace(/\/+$/, '')}`)?.shift()
     if (gate) await gate
     if (world.denyList.has(e.path)) return { deny: `EACCES: permission denied, scandir '${e.path}'` }
