@@ -141,6 +141,8 @@ export type World = {
   denyMv: boolean
   /** Makes the `mv` onto these paths exit 1. */
   denyMvFor: Set<string>
+  /** Makes every `rm` process fail to start, as on native Windows where there is no rm. */
+  denyRm: boolean
   /** Makes every `fs.rename` refuse, so the atomic write has to try `mv`. */
   denyRename: boolean
   /** Makes the `fs.rename` onto these paths refuse. */
@@ -376,6 +378,7 @@ export const makeWorld = (): World => {
     denyExists: new Set(),
     denyMv: false,
     denyMvFor: new Set(),
+    denyRm: false,
     denyRename: false,
     denyRenameFor: new Set(),
     denyRemove: false,
@@ -561,6 +564,7 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
       return done(0)
     }
     if (e.argv[0] === 'rm') {
+      if (world.denyRm) return { deny: 'spawn rm ENOENT' }
       for (const f of e.argv.slice(2)) world.files.delete(f)
       return done(0)
     }

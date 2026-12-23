@@ -223,7 +223,7 @@ const dropTmp = async (io: Io, tmp: string): Promise<void> => {
  * Writes through a temp file and a move, so a reader never sees half a file. When no move works the data goes in
  * place and the call returns true, which the footer counts as an error.
  */
-const atomicWrite = async (io: Io, path: string, text: string): Promise<boolean> => {
+export const atomicWrite = async (io: Io, path: string, text: string): Promise<boolean> => {
   const tmp = `${path}.${crypto.randomUUID().slice(0, 8)}.tmp`
   try {
     await io.write(tmp, text)

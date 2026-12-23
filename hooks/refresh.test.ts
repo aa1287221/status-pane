@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
+import { atomicWrite } from './collect'
+import type { Io } from './collect'
 
 import {
   CWD,
@@ -289,6 +291,47 @@ describe('R14 the shared files are written atomically', () => {
     expect(world.ran.filter(r => r.argv[0] === 'rm' && r.argv[1] === '-f')).toHaveLength(2)
     expect(tmpFiles(world)).toEqual([])
     expect(errorsOf(await paneView($))).toMatch(ERRORS(2))
+  })
+
+  test('rename, mv, remove and rm all refused: nothing rejects, the data is in place, and one error per file', async ($, on) => {
+    const { world } = await boot($, on, w => {
+      w.denyRename = true
+      w.denyMv = true
+      w.denyRemove = true
+      w.denyRm = true
+    })
+
+    expect(cumOf(world)).toMatchObject({ cost: { total: 3.5 } })
+    expect(world.writes.some(w => w.path === CUM_FILE)).toBe(true)
+    expect(errorsOf(await paneView($))).toMatch(ERRORS(2))
+  })
+
+  test('the clean-up has finished when atomicWrite returns, so a temp file is never left behind by a return that came first', async () => {
+    let removed = false
+    const gate = deferred<void>()
+    const io = {
+      write: async () => {},
+      rename: async () => {
+        throw new Error('no rename')
+      },
+      run: async () => {
+        throw new Error('spawn ENOENT')
+      },
+      remove: async () => {
+        await gate.promise
+        removed = true
+      },
+    } as unknown as Io
+    let returned = false
+    const done = atomicWrite(io, '/home/u/.claude/file.json', 'text').then(v => {
+      returned = true
+      return v
+    })
+    await new Promise(r => setTimeout(r, 0))
+    expect(returned).toBe(false)
+    gate.release()
+    expect(await done).toBe(true)
+    expect(removed).toBe(true)
   })
 
   test('a temp file that was never written: the data goes in place, the clean-up does not raise, and one error per file', async ($, on) => {
