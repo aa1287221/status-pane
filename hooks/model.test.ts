@@ -587,6 +587,22 @@ describe('collector helpers', () => {
     expect(shortDir('', '/root')).toBe('')
   })
 
+  test('shortDir: a Windows cwd (backslashes, not starting with /) is ~ under home, else its last two segments', () => {
+    const home = 'C:\\Users\\PC-74'
+    expect(shortDir('C:\\Users\\PC-74', home)).toBe('~')
+    expect(shortDir('C:\\Users\\PC-74\\proj', home)).toBe('~\\proj')
+    expect(shortDir('C:\\Users\\PC-74\\a\\b', 'C:\\Users\\PC-74\\')).toBe('~\\a\\b')
+    expect(shortDir('C:\\Users\\PC-742\\x', home)).toBe('PC-742\\x')
+    expect(shortDir('D:\\work\\repo\\app', home)).toBe('repo\\app')
+    expect(shortDir('C:\\proj', undefined)).toBe('C:\\proj')
+    expect(shortDir('C:\\Users\\PC-74\\proj', '')).toBe('PC-74\\proj')
+  })
+
+  test('shortDir: a path with / is as before, even when its name holds a backslash', () => {
+    expect(shortDir('/home/u/a\\b', '/home/u')).toBe('~/a\\b')
+    expect(shortDir('/srv/x\\y/z', undefined)).toBe('x\\y/z')
+  })
+
   test('countGitStatus: ?? untracked, a code containing A added, anything else modified', () => {
     const porcelain = [
       '?? new.txt',

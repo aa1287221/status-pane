@@ -620,6 +620,19 @@ describe('sync-status: the mod starts the producer every five minutes (#91)', ()
     expect(starts(world)).toHaveLength(1)
   })
 
+  // 15 s: normal 0.5 s (load 2-4), 4.2 s at load 70-84
+  test('with no HOME, USERPROFILE stands in for it: the producer is under USERPROFILE/.claude', { timeoutMs: 15_000 }, async ($, on) => {
+    const { world, clock } = await boot($, on, w => {
+      w.files.set(ROWS, QUIET_ROWS())
+      w.files.set(PROD, '# producer')
+      delete w.env.HOME
+      w.env.USERPROFILE = '/root'
+      w.procs.set(ARGV.join(' '), { exitCode: 0 })
+    })
+    await coarse(world, clock, MIN5)
+    expect(starts(world)).toHaveLength(1)
+  })
+
   // 15 s: normal 0.5 s (load 2-4), 4.8 s at load 70-84
   test('an empty CLAUDE_CONFIG_DIR counts as unset, as the hook reads it', { timeoutMs: 15_000 }, async ($, on) => {
     const { world, clock } = await boot($, on, w => {

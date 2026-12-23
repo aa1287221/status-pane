@@ -64,6 +64,10 @@ export type Io = {
   read: (path: string) => Promise<string>
   readBytes: (path: string) => Promise<Uint8Array>
   write: (path: string, text: string) => Promise<void>
+  /** Moves a file over `to` in one step; rejects when it cannot. */
+  rename: (from: string, to: string) => Promise<void>
+  /** Removes a file; rejects when it cannot. */
+  remove: (path: string) => Promise<void>
   list: (path: string) => Promise<{ name: string }[]>
   run: (argv: string[], init?: ProcessRunInit) => Promise<ProcessRunResult>
   /** Takes a session's pending lines off the count and hands them over: the caller persists them or gives them back. */
@@ -185,21 +189,53 @@ const needHome = (b: Base): string => {
 const geminiFirst = async (io: Io, home: string, name: string): Promise<string> =>
   (await io.exists(`${home}/.gemini/${name}`)) ? `${home}/.gemini/${name}` : `${home}/.claude/${name}`
 
+/** Moves `from` over `to`: `rename`, then `mv` for an older engine. False when neither does it. */
+const moveFile = async (io: Io, from: string, to: string): Promise<boolean> => {
+  try {
+    await io.rename(from, to)
+    return true
+  } catch {
+    // no rename here, or it refused: mv is the older way
+  }
+  try {
+    return (await io.run(['mv', '-f', from, to], { timeoutMs: MV_MS })).exitCode === 0
+  } catch {
+    return false
+  }
+}
+
+/** Removes a temp file that was not moved: `remove`, then `rm` for an older engine. Never throws. */
+const dropTmp = async (io: Io, tmp: string): Promise<void> => {
+  try {
+    await io.remove(tmp)
+    return
+  } catch {
+    // no remove here, or it refused: rm is the older way
+  }
+  try {
+    await io.run(['rm', '-f', tmp], { timeoutMs: MV_MS })
+  } catch {
+    // the temp file stays; nothing reads it
+  }
+}
+
 /**
- * Writes through a temp file and `mv`, so a reader never sees half a file. A failed mv falls back to a plain
- * write and returns true, which the footer counts as an error.
+ * Writes through a temp file and a move, so a reader never sees half a file. When no move works the data goes in
+ * place and the call returns true, which the footer counts as an error.
  */
-const atomicWrite = async (io: Io, path: string, text: string): Promise<boolean> => {
+export const atomicWrite = async (io: Io, path: string, text: string): Promise<boolean> => {
   const tmp = `${path}.${crypto.randomUUID().slice(0, 8)}.tmp`
   try {
     await io.write(tmp, text)
-    const moved = await io.run(['mv', '-f', tmp, path], { timeoutMs: MV_MS })
-    if (moved.exitCode === 0) return false
+    if (await moveFile(io, tmp, path)) return false
   } catch {
-    // the temp file or the mv failed: the data goes in place below
+    // the temp file could not be written: the data goes in place below
   }
-  await io.write(path, text)
-  void io.run(['rm', '-f', tmp], { timeoutMs: MV_MS }).catch(() => undefined)
+  try {
+    await io.write(path, text)
+  } finally {
+    await dropTmp(io, tmp) // a refused write must not leave the temp file either
+  }
   return true
 }
 

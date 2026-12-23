@@ -141,6 +141,18 @@ export type World = {
   denyMv: boolean
   /** Makes the `mv` onto these paths exit 1. */
   denyMvFor: Set<string>
+  /** Makes every `rm` process fail to start, as on native Windows where there is no rm. */
+  denyRm: boolean
+  /** Makes every `fs.rename` refuse, so the atomic write has to try `mv`. */
+  denyRename: boolean
+  /** Makes the `fs.rename` onto these paths refuse. */
+  denyRenameFor: Set<string>
+  /** Makes every `fs.remove` refuse, so the clean-up has to try `rm`. */
+  denyRemove: boolean
+  /** Makes the `fs.remove` of these paths refuse. */
+  denyRemoveFor: Set<string>
+  /** Makes every write of a `.tmp` file refuse, as if the temp file was never written. */
+  denyTmpWrite: boolean
   /** Environment variables whose reads are refused. */
   denyEnv: Set<string>
   /** Makes the next this-many `clock.now` calls refuse. */
@@ -366,6 +378,12 @@ export const makeWorld = (): World => {
     denyExists: new Set(),
     denyMv: false,
     denyMvFor: new Set(),
+    denyRm: false,
+    denyRename: false,
+    denyRenameFor: new Set(),
+    denyRemove: false,
+    denyRemoveFor: new Set(),
+    denyTmpWrite: false,
     denyEnv: new Set(),
     denyNow: 0,
     nowGate: null,
@@ -490,9 +508,28 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
     if ([...world.denyWrite].some(d => e.path === d || e.path.startsWith(`${d}.`))) {
       return { deny: `EACCES: permission denied, open '${e.path}'` }
     }
+    if (world.denyTmpWrite && e.path.endsWith('.tmp')) return { deny: `EACCES: permission denied, open '${e.path}'` }
     world.files.set(e.path, e.text)
     world.writes.push({ path: e.path, text: e.text })
     world.onWrite?.(e.path, e.text)
+    return { value: undefined }
+  })
+  // the native moves: a rename records a move as `mv` does, so the assertions on world.moves hold for both
+  on('fs.rename', (_$, e) => {
+    const text = world.files.get(e.from)
+    if (world.denyRename || world.denyRenameFor.has(e.to) || text === undefined) {
+      return { deny: `EACCES: permission denied, rename '${e.from}' -> '${e.to}'` }
+    }
+    world.files.delete(e.from)
+    world.files.set(e.to, text)
+    world.moves.push({ from: e.from, to: e.to })
+    world.onWrite?.(e.to, text)
+    return { value: undefined }
+  })
+  on('fs.remove', (_$, e) => {
+    if (world.denyRemove || world.denyRemoveFor.has(e.path)) return { deny: `EACCES: permission denied, unlink '${e.path}'` }
+    if (!world.files.has(e.path)) return { deny: `ENOENT: no such file or directory, unlink '${e.path}'` }
+    world.files.delete(e.path)
     return { value: undefined }
   })
   on('fs.list', async (_$, e) => {
@@ -527,6 +564,7 @@ export const installWorld = (on: On, world: World): { clock: MockClock; advance:
       return done(0)
     }
     if (e.argv[0] === 'rm') {
+      if (world.denyRm) return { deny: 'spawn rm ENOENT' }
       for (const f of e.argv.slice(2)) world.files.delete(f)
       return done(0)
     }
