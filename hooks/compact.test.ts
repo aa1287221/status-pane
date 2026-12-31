@@ -292,6 +292,19 @@ describe('engine: the measure hook', () => {
     expect(SENT.length).toBe(1)
     expect(stateOf(world)?.sid).toBe(T_SID)
   })
+
+  // E10 (hub #127 item 2): observe records the crossing, so a switch to suggest sends nothing until a drop and a new crossing
+  test('observe then suggest: a session already over the line sends nothing until it drops and crosses again', async ($, on) => {
+    const { world, measure } = await setup($, on)
+    await measure(650_000)
+    expect(stateOf(world)?.armed).toBe(false)
+    world.env.STATUS_PANE_CTX_SUGGEST = '1'
+    await measure(650_000)
+    expect(SENT.length).toBe(0)
+    await measure(400_000)
+    await measure(650_000)
+    expect(SENT.length).toBe(1)
+  })
 })
 
 // ---- the window the line is taken of: what the engine compacts at, not the model's whole window ----
