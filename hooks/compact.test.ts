@@ -14,6 +14,8 @@ import type { PaneView } from './pane'
 import { FAKE_ELS, findOverflow, isNode, kidsOf, paneParts, textOf } from './tree'
 import type { Node } from './tree'
 import { pctColor } from './model'
+import { compactWindowOf, readSources } from './collect'
+import type { Io } from './collect'
 
 // S1 for the CONTEXT hint and the /compact suggestion: pure rows first, then the card, then the engine.
 const T_SID = 'c07353bf22c447df82966f2d'
@@ -100,6 +102,18 @@ describe('compact: once per crossing', () => {
 
   test('mode off never fires', () => {
     expect(shouldSuggest(null, T_SID, 0.9, compactConfig(undefined, '0')).fire).toBe(false)
+  })
+
+  // S2 (hub #127 item 2): observe consumes the crossing, so a session already over the line stays quiet after the switch
+  test('a session over the line when the mode goes from observe to suggest waits for a drop and a new crossing', () => {
+    const suggest = compactConfig(undefined, '1')
+    const observed = shouldSuggest(null, T_SID, 0.7, DEFAULT)
+    expect(observed.fire).toBe(true)
+    const still = shouldSuggest(observed.next, T_SID, 0.7, suggest)
+    expect(still.fire).toBe(false)
+    const dropped = shouldSuggest(still.next, T_SID, 0.5, suggest)
+    expect(dropped.fire).toBe(false)
+    expect(shouldSuggest(dropped.next, T_SID, 0.62, suggest).fire).toBe(true)
   })
 })
 
@@ -277,6 +291,19 @@ describe('engine: the measure hook', () => {
     expect(world.readOnce.has('compact')).toBe(false)
     expect(SENT.length).toBe(1)
     expect(stateOf(world)?.sid).toBe(T_SID)
+  })
+
+  // E10 (hub #127 item 2): observe records the crossing, so a switch to suggest sends nothing until a drop and a new crossing
+  test('observe then suggest: a session already over the line sends nothing until it drops and crosses again', async ($, on) => {
+    const { world, measure } = await setup($, on)
+    await measure(650_000)
+    expect(stateOf(world)?.armed).toBe(false)
+    world.env.STATUS_PANE_CTX_SUGGEST = '1'
+    await measure(650_000)
+    expect(SENT.length).toBe(0)
+    await measure(400_000)
+    await measure(650_000)
+    expect(SENT.length).toBe(1)
   })
 })
 
@@ -458,6 +485,29 @@ describe('the CONTEXT card: the compaction window', () => {
       expect(at).toContain('已達 60%')
       expect(at).not.toMatch(/\d\.\dK\)|\(/)
     }
+  })
+})
+
+// S3 (hub #127 item 3): one unreadable settings source makes all of them unknown, so the line falls back to the reported window
+describe('compact window: a settings source that cannot be read', () => {
+  const ioWith = (failing: string | undefined, user: unknown) =>
+    ({
+      model: async () => OPUS,
+      compactWindowEnv: async () => undefined,
+      settings: async (source?: string) => {
+        if (source === failing) throw new Error('unreadable')
+        return source === 'user' ? user : {}
+      },
+    }) as unknown as Io
+
+  test('readSources is null when one source throws, and the line is then the reported 400K, not the settings\' 300K', async () => {
+    const user = { autoCompactWindow: 300_000 }
+    const ok = await readSources(ioWith(undefined, user))
+    expect(ok).not.toBeNull()
+    expect(await compactWindowOf(ioWith(undefined, user), 400_000, ok)).toEqual({ window: 300_000, source: 'settings' })
+    const failed = await readSources(ioWith('project', user))
+    expect(failed).toBeNull()
+    expect(await compactWindowOf(ioWith('project', user), 400_000, failed)).toEqual({ window: 400_000, source: 'window' })
   })
 })
 

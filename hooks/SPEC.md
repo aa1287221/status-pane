@@ -251,11 +251,11 @@ a run of 2.1.296, specified = the type file or the settings schema, inferred = r
   just read, the variable and the session's model) for the card; the measure works it out afresh (five settings reads, the
   variable, the model) so that a `/model` or a settings edit since the last refresh is not missed. Any input that cannot
   be had leaves the model's window.
-  **Known gap**: `readSources` gives null when any one settings source cannot be read (`collect.ts` L394-400). The measure
-  (`register.tsx` L382) then counts no settings, and so does `refresh()` (`collect.ts` L522) when its settings read is not ok.
+  **Known gap**: `readSources` gives null when any one settings source cannot be read (`collect.ts` L436-442). The measure
+  (`register.tsx` L393) then counts no settings, and so does `refresh()` (`collect.ts` L501-507, L564) when its settings read is not ok.
   The base is then the variable's window if set, else the model's own (`effectiveWindow`, `compact.ts` L143-153). Where the
   engine's window is smaller, the line comes later than the engine's auto-compaction, and nothing on the card says so
-  (hub #127; status-pane#6 comment 6124458095).
+  (hub #127; status-pane#6 comment 6124458095). Pinned by `compact.test.ts`, `compact window: a settings source that cannot be read`: one throwing source gives null, and the line is the reported window; a partial list instead of null turns it red (#127 mutant B). The engine row `settings refused: the line falls back to 60% of the model's window` goes red when the measure's null is given a settings value (mutant B2); that row refuses every source, so the one-source case rests on the unit test. `refresh()`'s null path is pinned by `dependencies: a settings read that fails keeps the previous verdicts` (mutant C: its window given a settings value turns two rows red).
 - **Trigger**: `session.measure` fires once per main-loop turn (observed, #9); acts only when `changed`
   includes `context`. Usage is re-read per response (inferred only, #9 correction).
 - **Mode** from `STATUS_PANE_CTX_SUGGEST` (specified): unset or other = `observe` (computes, records
@@ -266,16 +266,16 @@ a run of 2.1.296, specified = the type file or the settings schema, inferred = r
   next measure tries again. One call in flight; a 3 s guard releases the flag if the box never settles.
   A session already over the line when the mode changes from `observe` to `suggest` gets nothing until the fill drops under
   the line and crosses again: `shouldSuggest` (`compact.ts` L36-43) sets `armed: false` in `observe` too, and `noteMeasure`
-  stores that state in every mode (`register.tsx` L383-391). No case in `compact.test.ts` covers this switch.
+  stores that state in every mode (`register.tsx` L383-402). Pinned by `compact.test.ts`: `compact: once per crossing` ("a session over the line when the mode goes from observe to suggest waits"; a mode change that re-arms is red, #127 mutant A) and `engine: the measure hook` ("observe then suggest: a session already over the line sends nothing"; observe storing `armed: true` is red, #127 mutant A2).
 - **`isShown`** (partially-supported, #9): the call is accepted (observed, headless, where `isShown` is false: there
   is no box). A live TUI was NOT observed until 2026-10-14: the owner's check on WKY (hub #30, comment 6153913284, items
   a-d PASS) saw the grey text in the empty box, Tab took it into the box, and the card read `on · shown`. The card prints
   it: `on · shown`, `on · not shown`, `on · pending`.
 - **PR #6 owner decisions, current state (open; recorded, not decided; hub #127 item 6)**:
   1. Hint text: the fixed English `COMPACT_TEXT` (`compact.ts` L5). Open: whether it is ever localised.
-  2. Who turns suggest on: `STATUS_PANE_CTX_SUGGEST=1` (read at `register.tsx` L377, mapped by `compactConfig`,
+  2. Who turns suggest on: `STATUS_PANE_CTX_SUGGEST=1` (read at `register.tsx` L388, mapped by `compactConfig`,
      `compact.ts` L22-27); unset or other is `observe`, so the box stays untouched by default. Open: who sets it.
-  3. `isShown: false` retry: `noteSuggest` sets `armed` back to true (`register.tsx` L364), so a measure still at or over
+  3. `isShown: false` retry: `noteSuggest` sets `armed` back to true (`register.tsx` L375), so a measure still at or over
      the line sends again. Open: whether that retry is wanted.
   4. Frequency: once per crossing (`shouldSuggest`, `compact.ts` L36-43); a drop under the line re-arms. Open: whether
      once per crossing is the right rate.
@@ -348,8 +348,8 @@ What it does:
   `instructions`, so `trigger`, `agentId` and `messages` are the engine's. A failure of `next` is the engine's: it is
   passed on and never retried.
   The precompute check comes before `hasKeep` (`keeplist.ts` L220-221): in `on` mode, under the default precompute policy `skip`, an empty list still gets `{ skip }`, and
-  no source is read for it (`register.tsx` L521 asks with `hasKeep: true` first). The code gives no reason for this order
-  (its comment, L210-213, explains why a caller asks with `hasKeep: true` first, not why the check precedes `hasKeep`), and no commit records one. It is current behaviour; the
+  no source is read for it (`register.tsx` L532 asks with `hasKeep: true` first). The code gives no reason for this order
+  (its comment, L210-213, explains why a caller asks with `hasKeep: true` first, not why the check precedes `hasKeep`), and no commit records one; whether it is deliberate is not recorded. Pinned by `keeplist.test.ts` ("on: precompute is skipped by default, whatever is to keep" and the every-combination row): swapping L220 and L221 turns both red (#127 mutant C). It is current behaviour; the
   trade-off is the summarizer's latency at the real compaction, as in the precompute bullet below.
 - **Precompute** (the ticket's acceptance item) is skipped by default: the engine keeps a precomputed summary for the
   next compaction, and with instructions-only injection a summary made now would carry no list, or one that is stale
@@ -1085,7 +1085,7 @@ Card     Box width round gray paddingX=1 column               (Section: Box widt
 | 31-28 | engine: the record at a compaction | it outlives the compaction and grows (A, B, then C: C, B, A); another session id starts over; a file that is gone is left out and counted, one whose check is refused stays; the newest 10 are listed; handoffs come before files, once, and are checked like them |
 | 31-29 | the card | the `keep` row after the hint at 36, 49 and 89 columns, whole (`keep observe · manual · 3 tasks 4 files 1 handoff`, `keep on · auto · injected 412 chars`, `keep on · precompute skipped`), its word dim and its value not; no state, the mode off or an n/a card: no row; no overflow from 22 to 120 columns; through the engine the pane shows it after a compaction and not before, and not for another session's state |
 | 31-30 | `/keeplist` | registered after the others with `immediate: true`; before any compaction it says so and names the switches; after one it prints the switches, the sightings, the decision, each source and the block; another session's state is none; a refused state read is `keeplist n/a (reason)`; no file read, no listing, no `usage()` |
-| 31-31 | guard: the old suites | `claude plugin test .` on `t30-context-card` at 00e6870 (it holds main 14487a7 with the SYNC card): 1045 pass, 0 fail, 13 files. Here, at 192ac64 (run 2026-10-14): 1326 pass, 0 fail, 18 files. Against the 1299 pass and 17 files of the earlier run, #91 added 27 tests: +16 in `syncrefresh.test.ts` (a new file, the 18th) and +11 in `sync.test.ts` (commits e155f60 and later; `git diff e155f60^ 192ac64 -- hooks/*.test.ts` adds 27). Earlier breakdown (1045 + 129 new rows in `keeplist.test.ts`: 54 pure, 63 engine, 12 card, + 44 in `dispatch.test.ts`, #32, + 81 for the WAITING card, #28: `waiting.test.ts` 45, `waitingcard.test.ts` 35, `model.test.ts` 1); every old one is unchanged and green except the two lists of registered commands (`pane.test.ts` `session.start`, `progress.test.ts` `/progress is registered`), which now end with `keeplist`. `claude plugin validate .` passes |
+| 31-31 | guard: the old suites | Current, at the #127 commit (run 2026-12-31, Claude Code 2.1.358, branch `t127-spec-notes` on `b1c505c`): 1502 pass, 0 fail, 21 files (`claude plugin test .`; 1499 at `b1c505c` before the three #127 pins: two unit, one engine). Earlier, `claude plugin test .` on `t30-context-card` at 00e6870 (it holds main 14487a7 with the SYNC card): 1045 pass, 0 fail, 13 files. Here, at 192ac64 (run 2026-10-14): 1326 pass, 0 fail, 18 files. Against the 1299 pass and 17 files of the earlier run, #91 added 27 tests: +16 in `syncrefresh.test.ts` (a new file, the 18th) and +11 in `sync.test.ts` (commits e155f60 and later; `git diff e155f60^ 192ac64 -- hooks/*.test.ts` adds 27). Earlier breakdown (1045 + 129 new rows in `keeplist.test.ts`: 54 pure, 63 engine, 12 card, + 44 in `dispatch.test.ts`, #32, + 81 for the WAITING card, #28: `waiting.test.ts` 45, `waitingcard.test.ts` 35, `model.test.ts` 1); every old one is unchanged and green except the two lists of registered commands (`pane.test.ts` `session.start`, `progress.test.ts` `/progress is registered`), which now end with `keeplist`. `claude plugin validate .` passes |
 | 31-32 | guard: secrets | no added line looks like a credential, and no fixture builds one |
 | 31-33 | which task files | `pickTaskFiles`: only `<id>.json`; the newest ids first (10 before 9), a name that is not a number last; 200 at most with the rest counted; the listing untouched |
 | 31-34 | the task directory | `taskDirOf`: `CLAUDE_CONFIG_DIR` over `HOME`, trailing slashes dropped, the full session id with its dashes, `CLAUDE_CODE_TASK_LIST_ID` over it with every character outside `[A-Za-z0-9_-]` a dash (`../../etc` is `------etc`, an emoji is two), empty values fall through, no base or no id is a reason |
